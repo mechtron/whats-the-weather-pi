@@ -5,12 +5,13 @@ import time
 import logging
 import os
 import glob
-from pathlib import Path
 
 from greeting import generate_greeting_text
 from text_to_speech import (
+    GREETING_CACHE_PATTERN,
     generate,
     generate_filepath,
+    get_last_cached_greeting,
 )
 
 
@@ -23,15 +24,18 @@ def cache_this_hours_greeting():
 
 
 def clean_up_old_greetings():
-    """Delete greeting files older than 24 hours from /tmp directory."""
+    """Delete greetings older than 24 hours, but always retain the newest one."""
     logging.info("Cleaning up old messages..")
-    tmp_dir = Path("/tmp")
     current_time = time.time()
     max_age = 24 * 60 * 60  # 24 hours in seconds
-    
-    # Find all .wav files with 'greeting' prefix
-    pattern = tmp_dir / "greeting*.wav"
-    for file_path in glob.glob(str(pattern)):
+
+    newest_greeting = get_last_cached_greeting()
+    if newest_greeting and current_time - os.path.getmtime(newest_greeting) > max_age:
+        logging.info(f"Keeping newest greeting as fallback despite its age: {newest_greeting}")
+
+    for file_path in glob.glob(GREETING_CACHE_PATTERN):
+        if file_path == newest_greeting:
+            continue
         file_age = current_time - os.path.getmtime(file_path)
         if file_age > max_age:
             try:
