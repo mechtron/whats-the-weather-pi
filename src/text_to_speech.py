@@ -1,5 +1,6 @@
 import base64
 import datetime
+import glob
 import logging
 import mimetypes
 import os
@@ -15,6 +16,8 @@ from google.genai import types
 from config import GEMINI_API_KEY, VOICE_NAME, validate_api_keys
 
 validate_api_keys()
+
+GREETING_CACHE_PATTERN = "/tmp/greeting_*.wav"
 
 
 def get_wav_audio_player():
@@ -36,6 +39,15 @@ def save_binary_file(file_name, data):
     f = open(file_name, "wb")
     f.write(data)
     f.close()
+
+
+def remove_partial_audio(file_name):
+    """Discard an incomplete audio file so the cache doesn't treat it as valid."""
+    try:
+        if os.path.exists(file_name):
+            os.remove(file_name)
+    except OSError as e:
+        logging.error(f"Error removing incomplete audio file {file_name}: {e}")
 
 
 def parse_audio_mime_type(mime_type: str) -> dict[str, int | None]:
@@ -115,7 +127,8 @@ def convert_to_wav(audio_data: bytes, mime_type: str) -> bytes:
     return header + audio_data
 
 
-def generate(text, audio_file_path):
+def generate(text, audio_file_path) -> bool:
+    """Generate speech into audio_file_path. Returns True only if audio was saved."""
     try:
         logging.info("Generating text to speech using Gemini..")
         client = genai.Client(api_key=GEMINI_API_KEY)
@@ -143,6 +156,7 @@ def generate(text, audio_file_path):
             ),
         )
 
+        saved_audio = False
         for chunk in client.models.generate_content_stream(
             model=model,
             contents=contents,
@@ -163,10 +177,19 @@ def generate(text, audio_file_path):
                     file_extension = ".wav"
                     data_buffer = convert_to_wav(inline_data.data, inline_data.mime_type)
                 save_binary_file(audio_file_path, data_buffer)
+                saved_audio = True
             else:
                 print(chunk.text)
+
+        if not saved_audio or not os.path.getsize(audio_file_path):
+            logging.error("Gemini returned no audio data for this greeting")
+            remove_partial_audio(audio_file_path)
+            return False
+        return True
     except Exception as e:
         logging.error(f"Error generating text to speech: {e}")
+        remove_partial_audio(audio_file_path)
+        return False
 
 
 def generate_filepath():
@@ -181,8 +204,31 @@ def generate_filepath():
     return f"/tmp/greeting_{epoch_hours}.wav"
 
 
+def is_cached_greeting(audio_file_path: str) -> bool:
+    """Return True only for an existing, non-empty greeting file."""
+    return bool(
+        audio_file_path
+        and os.path.isfile(audio_file_path)
+        and os.path.getsize(audio_file_path) > 0
+    )
+
+
+def get_last_cached_greeting(exclude_path: str | None = None) -> str | None:
+    """Return the most recently modified cached greeting, if there is one."""
+    cached_files = [
+        path for path in glob.glob(GREETING_CACHE_PATTERN)
+        if path != exclude_path and is_cached_greeting(path)
+    ]
+    if not cached_files:
+        return None
+    return max(cached_files, key=os.path.getmtime)
+
+
 def play_audio_file(audio_file_path):
     try:
+        if not is_cached_greeting(audio_file_path):
+            logging.error(f"Cannot play missing or empty audio file: {audio_file_path}")
+            return
         logging.info("Playing audio file..")
         audio_player = get_wav_audio_player()
         logging.info(f"Playing audio command: {audio_player} {audio_file_path}")
@@ -191,11 +237,15 @@ def play_audio_file(audio_file_path):
         logging.error(f"Error playing audio file: {e}")
 
 
-def say_this_text(text):
+def say_this_text(text) -> bool:
+    """Generate and play a greeting. Returns True only if a new one was played."""
     try:
         logging.info("Generating and playing audio file..")
         audio_file_path = generate_filepath()
-        generate(text, audio_file_path)
+        if not generate(text, audio_file_path):
+            return False
         play_audio_file(audio_file_path)
+        return True
     except Exception as e:
         logging.error(f"Error saying text: {e}")
+        return False

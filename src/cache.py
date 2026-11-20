@@ -18,7 +18,8 @@ def cache_this_hours_greeting():
     logging.info("Caching this hours greeting..")
     filepath = generate_filepath()
     message = generate_greeting_text()
-    generate(message, filepath)
+    if not generate(message, filepath):
+        logging.warning(f"Could not cache greeting for this hour: {filepath}")
 
 
 def clean_up_old_greetings():

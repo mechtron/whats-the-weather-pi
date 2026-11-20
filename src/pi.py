@@ -2,7 +2,6 @@
 
 import time
 import logging
-import os
 import threading
 
 from gpiozero import (
@@ -20,6 +19,8 @@ from pi_rbg_led import (
 )
 from text_to_speech import (
     generate_filepath,
+    get_last_cached_greeting,
+    is_cached_greeting,
     play_audio_file,
     say_this_text,
 )
@@ -41,20 +42,27 @@ def button_push():
     logging.info("%s pushed the button!", CHILD_NAME)
     rainbow_on()
 
+    audio_file_path = generate_filepath()
     try:
         # Check for cached greeting
         logging.info("Checking for cached greetings..")
-        audio_file_path = generate_filepath()
-        if os.path.exists(audio_file_path):
+        if is_cached_greeting(audio_file_path):
             logging.info("Using cached greeting")
             is_playing_audio = True
             play_audio_file(audio_file_path)
         else:
             logging.info("No cached greeting found, generating one on-demand")
             is_playing_audio = True
-            say_this_text(generate_greeting_text())
+            if not say_this_text(generate_greeting_text()):
+                raise RuntimeError("Could not generate a new greeting")
     except Exception as e:
         logging.error(f"Error during audio playback: {e}")
+        fallback_path = get_last_cached_greeting(exclude_path=audio_file_path)
+        if fallback_path:
+            logging.warning(f"Playing last cached greeting instead: {fallback_path}")
+            play_audio_file(fallback_path)
+        else:
+            logging.error("Could not generate a greeting and no cached one is available")
     finally:
         rainbow_off()
         is_playing_audio = False
