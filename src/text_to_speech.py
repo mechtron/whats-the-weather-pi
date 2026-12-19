@@ -8,6 +8,7 @@ from pathlib import Path
 import platform
 import re
 import struct
+import time
 import pytz
 
 from google import genai
@@ -213,12 +214,16 @@ def is_cached_greeting(audio_file_path: str) -> bool:
     )
 
 
-def get_last_cached_greeting(exclude_path: str | None = None) -> str | None:
+def get_last_cached_greeting(exclude_path: str | None = None, max_age_seconds: int | None = None) -> str | None:
     """Return the most recently modified cached greeting, if there is one."""
-    cached_files = [
-        path for path in glob.glob(GREETING_CACHE_PATTERN)
-        if path != exclude_path and is_cached_greeting(path)
-    ]
+    now = time.time()
+    cached_files = []
+    for path in glob.glob(GREETING_CACHE_PATTERN):
+        if path == exclude_path or not is_cached_greeting(path):
+            continue
+        if max_age_seconds is not None and now - os.path.getmtime(path) > max_age_seconds:
+            continue
+        cached_files.append(path)
     if not cached_files:
         return None
     return max(cached_files, key=os.path.getmtime)

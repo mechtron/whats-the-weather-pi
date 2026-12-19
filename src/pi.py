@@ -44,14 +44,15 @@ def button_push():
 
     audio_file_path = generate_filepath()
     try:
-        # Check for cached greeting
+        # Check for a recent cached greeting (up to 3 hours old)
         logging.info("Checking for cached greetings..")
-        if is_cached_greeting(audio_file_path):
-            logging.info("Using cached greeting")
+        recent_cached_greeting = get_last_cached_greeting(max_age_seconds=3 * 60 * 60)
+        if recent_cached_greeting:
+            logging.info("Using recent cached greeting: %s", recent_cached_greeting)
             is_playing_audio = True
-            play_audio_file(audio_file_path)
+            play_audio_file(recent_cached_greeting)
         else:
-            logging.info("No cached greeting found, generating one on-demand")
+            logging.info("No recent cached greeting found (<= 3 hours old), generating one on-demand")
             is_playing_audio = True
             if not say_this_text(generate_greeting_text()):
                 raise RuntimeError("Could not generate a new greeting")
