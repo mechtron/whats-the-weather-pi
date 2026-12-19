@@ -81,7 +81,11 @@ Maeve's Pi uses `VOICE_NAME=Kore`; Griffin's uses `Achird` so the two boxes soun
    1. View logs: `journalctl --user -u soundbox.service -f`
 1. Add crontab configuration for the caching service:
    1. Open crontab: `crontab -e`
-   1. Enter the following line: `0 * * * * cd /home/YOUR_USERNAME/soundbox && /home/YOUR_USERNAME/soundbox/venv/bin/python cache.py >> /home/YOUR_USERNAME/soundbox/cache.log 2>&1`
+   1. Enter the following lines (runs every 2.5 hours, 10 times/day): 
+      ```
+      0 0,5,10,15,20 * * * cd /home/YOUR_USERNAME/soundbox && /home/YOUR_USERNAME/soundbox/venv/bin/python cache.py >> /home/YOUR_USERNAME/soundbox/cache.log 2>&1
+      30 2,7,12,17,22 * * * cd /home/YOUR_USERNAME/soundbox && /home/YOUR_USERNAME/soundbox/venv/bin/python cache.py >> /home/YOUR_USERNAME/soundbox/cache.log 2>&1
+      ```
    1. Replace `YOUR_USERNAME` with your linux username
    1. Exit and save
 
